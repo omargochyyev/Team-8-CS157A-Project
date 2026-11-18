@@ -36,6 +36,7 @@ CREATE TABLE Student (
     last_name VARCHAR(50) NOT NULL,
     email VARCHAR(100) NOT NULL UNIQUE,
     password_hash VARCHAR(255) NOT NULL,
+    role VARCHAR(20) NOT NULL DEFAULT 'student',
     major VARCHAR(100) DEFAULT 'Computer Science',
     preferred_credits_per_term INT,
     grad_year INT,
