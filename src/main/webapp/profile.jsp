@@ -32,6 +32,19 @@
                   request.getParameter("major"), intOrNull(request.getParameter("degree_program_id")),
                   intOrNull(request.getParameter("preferred_credits")), gradYear, gradSemester);
               msg = "Profile saved.";
+          } else if ("add_enrollment".equals(action)) {
+              String[] p = request.getParameter("section").split("\\|", -1);
+              if (p.length != 5) throw new IllegalArgumentException("Pick a valid section.");
+              String grade = request.getParameter("grade");
+              StudentProfile.upsertEnrollment(sid, p[0], p[1], Integer.parseInt(p[2]), p[3], p[4],
+                  request.getParameter("status"), grade == null || grade.isBlank() ? null : grade.trim());
+              msg = "Enrollment record saved.";
+          } else if ("delete_enrollment".equals(action)) {
+              String[] p = request.getParameter("section").split("\\|", -1);
+              if (p.length != 5) throw new IllegalArgumentException("Invalid enrollment row.");
+              StudentProfile.deleteEnrollment(sid, p[0], p[1], Integer.parseInt(p[2]), p[3], p[4]);
+              msg = "Enrollment record removed.";
+          }
       } catch (Exception e) {
           err = e.getMessage();
       }
@@ -43,11 +56,13 @@
   String error = request.getParameter("err");
   StudentProfile.Student current = null;
   List<StudentProfile.Enrollment> history = new ArrayList<>();
+  List<StudentProfile.SectionOption> sections = new ArrayList<>();
   List<String[]> terms = new ArrayList<>();
   List<DegreeAudit.Program> programs = new ArrayList<>();
   try {
       current = StudentProfile.findById(sid);
       history = StudentProfile.history(sid);
+      sections = StudentProfile.availableSections();
       terms = StudentProfile.listTerms();
       programs = DegreeAudit.listPrograms();
       if (current == null) error = "Student record not found.";
@@ -117,6 +132,49 @@
     </div>
   </div>
 
+  <h3 class="sub">Completed, transfer, and in-progress courses</h3>
+  <table class="data">
+    <tr><th>Course</th><th>Term</th><th>Section</th><th>Status</th><th>Grade</th><th></th></tr>
+    <% for (StudentProfile.Enrollment e : history) { %>
+      <tr>
+        <td><%= esc(e.courseKey() + " - " + e.title) %></td>
+        <td><%= esc(e.termLabel()) %></td>
+        <td><%= esc(e.section) %></td>
+        <td><%= esc(e.status) %></td>
+        <td><%= esc(e.grade == null ? "" : e.grade) %></td>
+        <td>
+          <form method="post" action="profile.jsp" class="inline-form">
+            <input type="hidden" name="action" value="delete_enrollment">
+            <input type="hidden" name="section" value="<%= esc(e.subject + "|" + e.number + "|" + e.year + "|" + e.semester + "|" + e.section) %>">
+            <button class="btn btn-danger btn-sm" type="submit">Remove</button>
+          </form>
+        </td>
+      </tr>
+    <% } %>
+    <% if (history.isEmpty()) { %><tr><td colspan="6" class="muted">No courses recorded yet.</td></tr><% } %>
+  </table>
+
+  <h3 class="sub">Add or update an enrollment</h3>
+  <p class="muted">Adding the same section again updates its status/grade. Transfer credit counts as completed in the degree audit.</p>
+  <form method="post" action="profile.jsp" class="form-row">
+    <input type="hidden" name="action" value="add_enrollment">
+    <label>Section
+      <select name="section" required>
+        <% for (StudentProfile.SectionOption o : sections) { %>
+          <option value="<%= esc(o.value()) %>"><%= esc(o.label()) %></option>
+        <% } %>
+      </select>
+    </label>
+    <label>Status
+      <select name="status">
+        <option>Completed</option>
+        <option>In Progress</option>
+        <option>Transfer</option>
+      </select>
+    </label>
+    <label>Grade <input name="grade" maxlength="3" placeholder="A-, B+, TR"></label>
+    <button class="btn btn-primary" type="submit">Save enrollment</button>
+  </form>
   <% } %>
 </div>
 

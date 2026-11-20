@@ -9,18 +9,7 @@
 </head>
 <body>
 
-<nav class="topnav">
-  <a class="brand" href="home.jsp">CourseLane</a>
-  <div class="nav-links">
-    <a href="home.jsp">Dashboard</a>
-    <a href="courses.jsp">Course Search</a>
-    <a href="roadmap.jsp">Roadmap</a>
-    <a href="professors.jsp">Professors</a>
-    <a href="compare.jsp">Compare</a>
-    <a href="profile.jsp">Profile</a>
-    <a href="profile.jsp">Login</a>
-  </div>
-</nav>
+<%@ include file="nav.jspf" %>
 
 <div class="section">
   <h2>Meet Your Professors</h2>
