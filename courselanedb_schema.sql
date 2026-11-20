@@ -243,3 +243,24 @@ INSERT INTO Plans (student_id, roadmap_name, subject_code, course_number, year, 
 (7, 'Main Plan', 'CS', '153', 2026, 'Fall'),
 (8, 'Main Plan', 'CS', '154', 2026, 'Fall'),
 (9, 'Main Plan', 'CS', '149', 2026, 'Fall');
+
+
+CREATE TABLE DegreeProgram (
+    program_id INT NOT NULL AUTO_INCREMENT,
+    program_name VARCHAR(100) NOT NULL UNIQUE,
+    degree_type VARCHAR(30) NOT NULL,
+    total_units INT NOT NULL,
+    PRIMARY KEY (program_id)
+);
+
+CREATE TABLE ProgramRequirement (
+    requirement_id INT NOT NULL AUTO_INCREMENT,
+    program_id INT NOT NULL,
+    category VARCHAR(50) NOT NULL,
+    subject_code VARCHAR(10),
+    course_number VARCHAR(10),
+    required_units INT NOT NULL,
+    min_grade VARCHAR(5) DEFAULT 'C',
+    PRIMARY KEY (requirement_id),
+    FOREIGN KEY (program_id) REFERENCES DegreeProgram(program_id)
+);
