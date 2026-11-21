@@ -59,4 +59,117 @@ public class DegreeAudit {
         String status;
         String grade;
     }
+
+    public static List<Program> listPrograms() throws SQLException {
+        List<Program> out = new ArrayList<>();
+        try (Connection con = Db.get();
+             PreparedStatement ps = con.prepareStatement(
+                 "SELECT program_id, program_name, degree_type, total_units FROM DegreeProgram ORDER BY program_name");
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                Program p = new Program();
+                p.id = rs.getInt(1);
+                p.name = rs.getString(2);
+                p.degreeType = rs.getString(3);
+                p.totalUnits = rs.getInt(4);
+                out.add(p);
+            }
+        }
+        return out;
+    }
+
+    static double gradePoints(String grade) {
+        if (grade == null || grade.isBlank()) return -1;
+        String g = grade.trim().toUpperCase();
+        if ("TR".equals(g) || "T".equals(g) || "CR".equals(g)) return 4.0;
+        double base;
+        char letter = g.charAt(0);
+        if (letter == 'A') base = 4.0;
+        else if (letter == 'B') base = 3.0;
+        else if (letter == 'C') base = 2.0;
+        else if (letter == 'D') base = 1.0;
+        else return -1;
+        if (g.endsWith("+")) base += 0.3;
+        if (g.endsWith("-")) base -= 0.3;
+        return base;
+    }
+
+    static boolean passes(String grade, String minimum) {
+        if (minimum == null || minimum.isBlank()) return gradePoints(grade) >= 0;
+        double earned = gradePoints(grade);
+        double needed = gradePoints(minimum);
+        return earned >= 0 && earned >= needed;
+    }
+
+    private static Map<String, Attempt> bestCompleted(Connection con, int studentId) throws SQLException {
+        Map<String, Attempt> best = new HashMap<>();
+        try (PreparedStatement ps = con.prepareStatement(
+                "SELECT t.subject_code, t.course_number, c.units, t.year, t.semester, t.status, t.grade"
+              + " FROM Takes t JOIN Course c ON c.subject_code = t.subject_code"
+              + " AND c.course_number = t.course_number WHERE t.student_id = ?")) {
+            ps.setInt(1, studentId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    Attempt a = new Attempt();
+                    a.key = rs.getString(1) + " " + rs.getString(2);
+                    a.units = rs.getInt(3);
+                    a.termKey = Roadmap.termKey(rs.getInt(4), rs.getString(5));
+                    a.status = rs.getString(6);
+                    a.grade = rs.getString(7);
+                    boolean completed = "Completed".equalsIgnoreCase(a.status)
+                        || "Transfer".equalsIgnoreCase(a.status);
+                    if (!completed) continue;
+                    Attempt old = best.get(a.key);
+                    if (old == null || gradePoints(a.grade) > gradePoints(old.grade)
+                        || (gradePoints(a.grade) == gradePoints(old.grade) && a.termKey > old.termKey)) {
+                        best.put(a.key, a);
+                    }
+                }
+            }
+        }
+        return best;
+    }
+
+    private static Set<String> inProgressCourses(Connection con, int studentId) throws SQLException {
+        Set<String> out = new HashSet<>();
+        try (PreparedStatement ps = con.prepareStatement(
+                "SELECT subject_code, course_number FROM Takes WHERE student_id = ? AND status = 'In Progress'")) {
+            ps.setInt(1, studentId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) out.add(rs.getString(1) + " " + rs.getString(2));
+            }
+        }
+        return out;
+    }
+
+    private static void collectMissingPrereqs(Connection con, String courseKey,
+            Map<String, Attempt> completed, Set<String> visiting, List<String> out) throws SQLException {
+        if (!visiting.add(courseKey)) return;
+        try (PreparedStatement ps = con.prepareStatement(
+                "SELECT prereq_subject_code, prereq_course_number, minimum_grade FROM Requires"
+              + " WHERE subject_code = ? AND course_number = ? ORDER BY prereq_subject_code, prereq_course_number")) {
+            String[] parts = courseKey.split(" ", 2);
+            ps.setString(1, parts[0]);
+            ps.setString(2, parts.length > 1 ? parts[1] : "");
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    String prereq = rs.getString(1) + " " + rs.getString(2);
+                    Attempt a = completed.get(prereq);
+                    if (a == null || !passes(a.grade, rs.getString(3))) {
+                        if (!out.contains(prereq)) out.add(prereq);
+                        collectMissingPrereqs(con, prereq, completed, visiting, out);
+                    }
+                }
+            }
+        }
+    }
+
+    /** Returns the recursive missing prerequisite chain for a course, nearest prerequisite first. */
+    public static List<String> missingPrerequisiteChain(Connection con, int studentId, String courseKey)
+            throws SQLException {
+        List<String> out = new ArrayList<>();
+        collectMissingPrereqs(con, courseKey, bestCompleted(con, studentId), new HashSet<>(), out);
+        return out;
+    }
+
 }
