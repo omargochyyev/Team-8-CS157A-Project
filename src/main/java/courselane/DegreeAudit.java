@@ -172,4 +172,91 @@ public class DegreeAudit {
         return out;
     }
 
+    public static Audit audit(int studentId) throws SQLException {
+        StudentProfile.Student student = StudentProfile.findById(studentId);
+        if (student == null) throw new IllegalArgumentException("Student not found.");
+        if (student.degreeProgramId == null) return null;
+
+        try (Connection con = Db.get()) {
+            Program program = null;
+            try (PreparedStatement ps = con.prepareStatement(
+                    "SELECT program_id, program_name, degree_type, total_units FROM DegreeProgram WHERE program_id = ?")) {
+                ps.setInt(1, student.degreeProgramId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (!rs.next()) return null;
+                    program = new Program();
+                    program.id = rs.getInt(1);
+                    program.name = rs.getString(2);
+                    program.degreeType = rs.getString(3);
+                    program.totalUnits = rs.getInt(4);
+                }
+            }
+
+            Map<String, Attempt> completed = bestCompleted(con, studentId);
+            Set<String> inProgress = inProgressCourses(con, studentId);
+            Map<String, CourseSearch.Course> courses = new LinkedHashMap<>();
+            for (CourseSearch.Course c : CourseSearch.search(null)) {
+                courses.put(c.subject + " " + c.number, c);
+            }
+
+            Audit audit = new Audit();
+            audit.program = program;
+            audit.totalUnits = program.totalUnits;
+
+            try (PreparedStatement ps = con.prepareStatement(
+                    "SELECT requirement_id, category, subject_code, course_number, required_units, min_grade"
+                  + " FROM ProgramRequirement WHERE program_id = ? ORDER BY category, subject_code, course_number")) {
+                ps.setInt(1, program.id);
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        RequirementProgress row = new RequirementProgress();
+                        row.requirementId = rs.getInt(1);
+                        row.category = rs.getString(2);
+                        String subj = rs.getString(3);
+                        String num = rs.getString(4);
+                        row.requiredUnits = rs.getInt(5);
+                        row.minGrade = rs.getString(6);
+
+                        if (subj != null && num != null) {
+                            row.courseKey = subj + " " + num;
+                            CourseSearch.Course course = courses.get(row.courseKey);
+                            row.title = course == null ? "" : course.title;
+                            Attempt a = completed.get(row.courseKey);
+                            if (a != null && passes(a.grade, row.minGrade)) {
+                                row.completedUnits = Math.min(row.requiredUnits, a.units);
+                                row.complete = true;
+                            } else {
+                                row.missingText = row.courseKey + " not completed with required grade";
+                                List<String> chain = missingPrerequisiteChain(con, studentId, row.courseKey);
+                                if (!chain.isEmpty()) {
+                                    row.missingText += "; missing prerequisite chain: " + String.join(" → ", chain);
+                                }
+                            }
+                            row.inProgress = inProgress.contains(row.courseKey);
+                        } else {
+                            row.courseKey = null;
+                            row.title = row.category + " elective units";
+                            int units = 0;
+                            StringBuilder missing = new StringBuilder();
+                            for (Map.Entry<String, CourseSearch.Course> e : courses.entrySet()) {
+                                CourseSearch.Course c = e.getValue();
+                                if (!"Elective".equalsIgnoreCase(c.category)) continue;
+                                Attempt a = completed.get(e.getKey());
+                                if (a != null && passes(a.grade, row.minGrade)) units += a.units;
+                            }
+                            row.completedUnits = Math.min(row.requiredUnits, units);
+                            row.complete = row.completedUnits >= row.requiredUnits;
+                            if (!row.complete) {
+                                row.missingText = (row.requiredUnits - row.completedUnits) + " elective unit(s) remaining";
+                            }
+                        }
+                        audit.completedUnits += Math.min(row.completedUnits, row.requiredUnits);
+                        audit.requirements.add(row);
+                    }
+                }
+            }
+            audit.remainingUnits = Math.max(0, audit.totalUnits - audit.completedUnits);
+            return audit;
+        }
+    }
 }
