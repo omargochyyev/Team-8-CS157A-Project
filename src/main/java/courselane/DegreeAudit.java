@@ -259,4 +259,23 @@ public class DegreeAudit {
             return audit;
         }
     }
+
+    public static Set<String> incompleteRequiredCourses(int studentId) throws SQLException {
+        Set<String> out = new HashSet<>();
+        Audit a = audit(studentId);
+        if (a == null) return out;
+        for (RequirementProgress r : a.requirements) {
+            if (!r.complete && r.courseKey != null) out.add(r.courseKey);
+        }
+        return out;
+    }
+
+    public static boolean needsElectiveUnits(int studentId) throws SQLException {
+        Audit a = audit(studentId);
+        if (a == null) return false;
+        for (RequirementProgress r : a.requirements) {
+            if (!r.complete && r.courseKey == null) return true;
+        }
+        return false;
+    }
 }
