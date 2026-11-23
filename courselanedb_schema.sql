@@ -264,3 +264,13 @@ CREATE TABLE ProgramRequirement (
     PRIMARY KEY (requirement_id),
     FOREIGN KEY (program_id) REFERENCES DegreeProgram(program_id)
 );
+
+
+ALTER TABLE Section
+    ADD UNIQUE KEY uq_section_review_target
+        (subject_code, course_number, year, semester, section_number, professor_id);
+ALTER TABLE Review
+    ADD COLUMN section_number VARCHAR(5) NOT NULL DEFAULT '01' AFTER semester,
+    ADD CONSTRAINT fk_review_taught_section
+        FOREIGN KEY (subject_code, course_number, year, semester, section_number, professor_id)
+        REFERENCES Section(subject_code, course_number, year, semester, section_number, professor_id);
