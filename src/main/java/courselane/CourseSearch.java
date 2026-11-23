@@ -4,6 +4,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Time;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -28,6 +29,28 @@ public class CourseSearch {
         public Boolean met;
     }
 
+    public static class Offering {
+        public int year;
+        public String semester;
+        public String section;
+        public String professor;
+        public String meetingDays;
+        public Time startTime;
+        public Time endTime;
+        public Integer capacity;
+        public Integer seatsAvailable;
+
+        public String termLabel() { return semester + " " + year; }
+        public String timeLabel() {
+            if (meetingDays == null && startTime == null) return "TBA";
+            String days = meetingDays == null ? "" : meetingDays;
+            if (startTime == null) return days;
+            String start = startTime.toString().substring(0, 5);
+            String end = endTime == null ? "" : "-" + endTime.toString().substring(0, 5);
+            return (days + " " + start + end).trim();
+        }
+    }
+
     private static Course mapCourse(ResultSet rs) throws SQLException {
         Course c = new Course();
         c.subject = rs.getString("subject_code");
@@ -50,15 +73,9 @@ public class CourseSearch {
             + " ORDER BY subject_code, course_number LIMIT 100";
         try (Connection con = Db.get();
              PreparedStatement ps = con.prepareStatement(sql)) {
-            ps.setString(1, like);
-            ps.setString(2, like);
-            ps.setString(3, like);
-            ps.setString(4, like);
-            ps.setString(5, like);
+            for (int i = 1; i <= 5; i++) ps.setString(i, like);
             try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    out.add(mapCourse(rs));
-                }
+                while (rs.next()) out.add(mapCourse(rs));
             }
         }
         return out;
@@ -76,6 +93,39 @@ public class CourseSearch {
                 return rs.next() ? mapCourse(rs) : null;
             }
         }
+    }
+
+    public static List<Offering> offerings(String subject, String number) throws SQLException {
+        List<Offering> out = new ArrayList<>();
+        String sql = "SELECT s.year, s.semester, s.section_number,"
+            + " CONCAT(p.first_name, ' ', p.last_name), s.meeting_days, s.start_time, s.end_time,"
+            + " s.capacity, s.seats_available"
+            + " FROM Section s JOIN Professor p ON p.professor_id = s.professor_id"
+            + " WHERE s.subject_code = ? AND s.course_number = ?"
+            + " ORDER BY s.year, FIELD(s.semester, 'Spring', 'Summer', 'Fall'), s.section_number";
+        try (Connection con = Db.get();
+             PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setString(1, subject);
+            ps.setString(2, number);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    Offering o = new Offering();
+                    o.year = rs.getInt(1);
+                    o.semester = rs.getString(2);
+                    o.section = rs.getString(3);
+                    o.professor = rs.getString(4);
+                    o.meetingDays = rs.getString(5);
+                    o.startTime = rs.getTime(6);
+                    o.endTime = rs.getTime(7);
+                    int cap = rs.getInt(8);
+                    o.capacity = rs.wasNull() ? null : cap;
+                    int seats = rs.getInt(9);
+                    o.seatsAvailable = rs.wasNull() ? null : seats;
+                    out.add(o);
+                }
+            }
+        }
+        return out;
     }
 
     public static List<Prereq> prereqs(String subject, String number) throws SQLException {
@@ -114,16 +164,14 @@ public class CourseSearch {
     static boolean hasCompleted(Connection con, int studentId,
             String subject, String number, String minimumGrade) throws SQLException {
         String sql = "SELECT grade FROM Takes WHERE student_id = ?"
-            + " AND subject_code = ? AND course_number = ? AND status = 'Completed'";
+            + " AND subject_code = ? AND course_number = ? AND status IN ('Completed', 'Transfer')";
         try (PreparedStatement ps = con.prepareStatement(sql)) {
             ps.setInt(1, studentId);
             ps.setString(2, subject);
             ps.setString(3, number);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
-                    if (gradePasses(rs.getString(1), minimumGrade)) {
-                        return true;
-                    }
+                    if (gradePasses(rs.getString(1), minimumGrade)) return true;
                 }
             }
         }
@@ -131,23 +179,7 @@ public class CourseSearch {
     }
 
     static boolean gradePasses(String grade, String minimum) {
-        if (minimum == null || minimum.isBlank()) {
-            return true;
-        }
-        if (grade == null || grade.isBlank()) {
-            return false;
-        }
-        return baseValue(grade.charAt(0)) >= baseValue(minimum.charAt(0));
-    }
-
-    private static int baseValue(char letter) {
-        switch (Character.toUpperCase(letter)) {
-            case 'A': return 4;
-            case 'B': return 3;
-            case 'C': return 2;
-            case 'D': return 1;
-            default: return 0;
-        }
+        return DegreeAudit.passes(grade, minimum);
     }
 
     public static Map<String, int[]> completionSummary(int studentId, List<Course> courses)
