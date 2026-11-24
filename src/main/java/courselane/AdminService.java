@@ -185,6 +185,27 @@ public class AdminService {
         }
     }
 
+    public static List<String[]> moderationReviews() throws SQLException {
+        return rows("SELECT r.review_id, CONCAT(p.first_name, ' ', p.last_name),"
+            + " CONCAT(r.subject_code, ' ', r.course_number), CONCAT(r.semester, ' ', r.year),"
+            + " r.quality_rating, LEFT(COALESCE(r.review_text,''), 180), r.is_visible, r.flagged"
+            + " FROM Review r JOIN Professor p ON p.professor_id = r.professor_id"
+            + " ORDER BY r.flagged DESC, r.review_date DESC", 8);
+    }
+
+    public static void setReviewVisibility(int reviewId, boolean visible) throws SQLException {
+        try (Connection con = Db.get(); PreparedStatement ps = con.prepareStatement(
+                "UPDATE Review SET is_visible = ?, flagged = 0 WHERE review_id = ?")) {
+            ps.setBoolean(1, visible); ps.setInt(2, reviewId); ps.executeUpdate();
+        }
+    }
+
+    public static void deleteReview(int reviewId) throws SQLException {
+        try (Connection con = Db.get(); PreparedStatement ps = con.prepareStatement(
+                "DELETE FROM Review WHERE review_id = ?")) {
+            ps.setInt(1, reviewId); ps.executeUpdate();
+        }
+    }
 
     private static List<String[]> rows(String sql, int columns) throws SQLException {
         List<String[]> out = new ArrayList<>();
