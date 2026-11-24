@@ -107,6 +107,85 @@ public class AdminService {
         }
     }
 
+    public static List<String[]> sections() throws SQLException {
+        return rows("SELECT s.subject_code, s.course_number, s.year, s.semester, s.section_number,"
+            + " CONCAT(p.first_name, ' ', p.last_name), s.professor_id, COALESCE(s.meeting_days,''),"
+            + " COALESCE(TIME_FORMAT(s.start_time, '%H:%i'),''), COALESCE(TIME_FORMAT(s.end_time, '%H:%i'),''),"
+            + " COALESCE(s.capacity,''), COALESCE(s.seats_available,'')"
+            + " FROM Section s JOIN Professor p ON p.professor_id = s.professor_id"
+            + " ORDER BY s.year DESC, FIELD(s.semester, 'Fall', 'Summer', 'Spring'), s.subject_code, s.course_number", 12);
+    }
+
+    public static void addSection(String subject, String number, int year, String semester,
+            String section, int professorId, String days, String start, String end,
+            Integer capacity, Integer seats) throws SQLException {
+        try (Connection con = Db.get(); PreparedStatement ps = con.prepareStatement(
+                "INSERT INTO Section (subject_code, course_number, year, semester, section_number, professor_id,"
+              + " meeting_days, start_time, end_time, capacity, seats_available) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
+            ps.setString(1, subject); ps.setString(2, number); ps.setInt(3, year);
+            ps.setString(4, semester); ps.setString(5, section); ps.setInt(6, professorId);
+            ps.setString(7, days);
+            ps.setString(8, start == null || start.isBlank() ? null : start + (start.length() == 5 ? ":00" : ""));
+            ps.setString(9, end == null || end.isBlank() ? null : end + (end.length() == 5 ? ":00" : ""));
+            if (capacity == null) ps.setNull(10, Types.INTEGER); else ps.setInt(10, capacity);
+            if (seats == null) ps.setNull(11, Types.INTEGER); else ps.setInt(11, seats);
+            ps.executeUpdate();
+        }
+    }
+
+    public static void updateSection(String subject, String number, int year, String semester,
+            String section, int professorId, String days, String start, String end,
+            Integer capacity, Integer seats) throws SQLException {
+        try (Connection con = Db.get(); PreparedStatement ps = con.prepareStatement(
+                "UPDATE Section SET professor_id = ?, meeting_days = ?, start_time = ?, end_time = ?,"
+              + " capacity = ?, seats_available = ? WHERE subject_code = ? AND course_number = ?"
+              + " AND year = ? AND semester = ? AND section_number = ?")) {
+            ps.setInt(1, professorId);
+            ps.setString(2, days);
+            ps.setString(3, start == null || start.isBlank() ? null : start + (start.length() == 5 ? ":00" : ""));
+            ps.setString(4, end == null || end.isBlank() ? null : end + (end.length() == 5 ? ":00" : ""));
+            if (capacity == null) ps.setNull(5, Types.INTEGER); else ps.setInt(5, capacity);
+            if (seats == null) ps.setNull(6, Types.INTEGER); else ps.setInt(6, seats);
+            ps.setString(7, subject); ps.setString(8, number); ps.setInt(9, year);
+            ps.setString(10, semester); ps.setString(11, section);
+            ps.executeUpdate();
+        }
+    }
+
+    public static void deleteSection(String subject, String number, int year, String semester, String section) throws SQLException {
+        try (Connection con = Db.get(); PreparedStatement ps = con.prepareStatement(
+                "DELETE FROM Section WHERE subject_code = ? AND course_number = ? AND year = ? AND semester = ? AND section_number = ?")) {
+            ps.setString(1, subject); ps.setString(2, number); ps.setInt(3, year);
+            ps.setString(4, semester); ps.setString(5, section); ps.executeUpdate();
+        }
+    }
+
+    public static List<String[]> prerequisites() throws SQLException {
+        return rows("SELECT subject_code, course_number, prereq_subject_code, prereq_course_number,"
+            + " COALESCE(minimum_grade,''), COALESCE(alternative_group,'') FROM Requires ORDER BY 1, 2, 3, 4", 6);
+    }
+
+    public static void addPrerequisite(String subject, String number, String preSubject,
+            String preNumber, String minimumGrade, Integer group) throws SQLException {
+        try (Connection con = Db.get(); PreparedStatement ps = con.prepareStatement(
+                "INSERT INTO Requires (subject_code, course_number, prereq_subject_code, prereq_course_number, minimum_grade, alternative_group)"
+              + " VALUES (?, ?, ?, ?, ?, ?)")) {
+            ps.setString(1, subject); ps.setString(2, number); ps.setString(3, preSubject); ps.setString(4, preNumber);
+            ps.setString(5, minimumGrade);
+            if (group == null) ps.setNull(6, Types.INTEGER); else ps.setInt(6, group);
+            ps.executeUpdate();
+        }
+    }
+
+    public static void deletePrerequisite(String subject, String number, String preSubject, String preNumber) throws SQLException {
+        try (Connection con = Db.get(); PreparedStatement ps = con.prepareStatement(
+                "DELETE FROM Requires WHERE subject_code = ? AND course_number = ? AND prereq_subject_code = ? AND prereq_course_number = ?")) {
+            ps.setString(1, subject); ps.setString(2, number); ps.setString(3, preSubject); ps.setString(4, preNumber);
+            ps.executeUpdate();
+        }
+    }
+
+
     private static List<String[]> rows(String sql, int columns) throws SQLException {
         List<String[]> out = new ArrayList<>();
         try (Connection con = Db.get(); PreparedStatement ps = con.prepareStatement(sql); ResultSet rs = ps.executeQuery()) {
