@@ -74,6 +74,7 @@ CREATE TABLE Review (
     semester VARCHAR(10) NOT NULL,
     quality_rating DECIMAL(2,1),
     difficulty_rating DECIMAL(2,1),
+    workload_hours DECIMAL(4,1),
     review_text TEXT,
     review_date DATE,
     PRIMARY KEY (review_id),
@@ -274,3 +275,14 @@ ALTER TABLE Review
     ADD CONSTRAINT fk_review_taught_section
         FOREIGN KEY (subject_code, course_number, year, semester, section_number, professor_id)
         REFERENCES Section(subject_code, course_number, year, semester, section_number, professor_id);
+
+
+CREATE VIEW ProfessorRatingAggregate AS
+SELECT professor_id, subject_code, course_number, year, semester,
+       COUNT(*) AS review_count,
+       AVG(quality_rating) AS avg_quality,
+       AVG(difficulty_rating) AS avg_difficulty,
+       AVG(workload_hours) AS avg_workload_hours
+FROM Review
+WHERE is_visible = 1
+GROUP BY professor_id, subject_code, course_number, year, semester;
