@@ -286,3 +286,80 @@ SELECT professor_id, subject_code, course_number, year, semester,
 FROM Review
 WHERE is_visible = 1
 GROUP BY professor_id, subject_code, course_number, year, semester;
+
+
+-- Merged supplemental demo data retained from the fragmented seed scripts.
+
+-- courselanedb_trend_seed.sql
+-- Extra sections and reviews so professor trends (requirement 8) have data to show.
+-- Run AFTER courselanedb_schema.sql:
+-- Result: Wu = Steady, Andreopoulos = Declining, Sanghera = Improving.
+
+USE CourseLaneDB;
+INSERT INTO Section (subject_code, course_number, year, semester, section_number, professor_id) VALUES
+('CS', '157A', 2024, 'Spring', '01', 1),
+('CS', '157A', 2024, 'Fall',   '01', 1),
+('CS', '157A', 2025, 'Spring', '01', 1),
+('CS', '146',  2025, 'Fall',   '01', 1),
+('CS', '157A', 2026, 'Spring', '01', 1),
+('CS', '151',  2024, 'Spring', '01', 2),
+('CS', '151',  2024, 'Fall',   '01', 2),
+('CS', '151',  2025, 'Spring', '01', 2),
+('CS', '151',  2025, 'Fall',   '01', 2),
+('CS', '151',  2026, 'Spring', '01', 2),
+('CS', '160',  2024, 'Spring', '01', 3),
+('CS', '160',  2024, 'Fall',   '01', 3),
+('CS', '160',  2025, 'Spring', '01', 3),
+('CS', '160',  2025, 'Fall',   '01', 3);
+
+INSERT INTO Review (professor_id, subject_code, course_number, year, semester, quality_rating, difficulty_rating, review_text, review_date) VALUES
+(1, 'CS', '157A', 2024, 'Spring', 4.0, 3.5, 'Solid intro to relational design.', '2024-05-14'),
+(1, 'CS', '157A', 2024, 'Fall',   4.5, 3.0, 'Explains normalization clearly.', '2024-12-10'),
+(1, 'CS', '157A', 2025, 'Spring', 4.0, 3.5, 'Fair exams and lots of SQL practice.', '2025-05-12'),
+(1, 'CS', '146',  2025, 'Fall',   4.5, 3.5, 'Great pacing for a hard course.', '2025-12-09'),
+(1, 'CS', '157A', 2026, 'Spring', 4.0, 3.0, 'Helpful in office hours.', '2026-05-13'),
+(2, 'CS', '151',  2024, 'Spring', 4.5, 3.0, 'Engaging OOP examples.', '2024-05-15'),
+(2, 'CS', '151',  2024, 'Fall',   4.5, 3.0, 'Approachable and organized.', '2024-12-11'),
+(2, 'CS', '151',  2025, 'Spring', 4.5, 3.0, 'Great design pattern walkthroughs.', '2025-05-13'),
+(2, 'CS', '151',  2025, 'Fall',   4.0, 3.5, 'Workload picked up this term.', '2025-12-10'),
+(2, 'CS', '151',  2026, 'Spring', 4.5, 3.5, 'Still one of the best CS instructors.', '2026-05-14'),
+(3, 'CS', '160',  2024, 'Spring', 2.5, 4.0, 'Lectures felt disorganized.', '2024-05-16'),
+(3, 'CS', '160',  2024, 'Fall',   3.0, 4.0, 'Grading criteria were unclear.', '2024-12-12'),
+(3, 'CS', '160',  2025, 'Spring', 3.0, 3.5, 'Better than expected.', '2025-05-14'),
+(3, 'CS', '160',  2025, 'Fall',   3.5, 3.0, 'Noticeably improved structure.', '2025-12-11');
+
+
+-- comparison_data.sql
+-- this is extra sample data for the ProfessorComparison feature
+-- Run after courselanedb_schema.sql and run it only once
+-- to reset: rerun courselanedb_schema.sql, rebuilds everything
+
+USE CourseLaneDB;
+
+INSERT INTO Section (subject_code, course_number, year, semester, section_number, professor_id) VALUES
+('CS', '157A', 2025, 'Fall', '01', 1),
+('CS', '157A', 2025, 'Fall', '02', 2),
+('CS', '157A', 2026, 'Fall', '02', 2),
+('CS', '157A', 2025, 'Fall', '03', 3),
+('CS', '157A', 2026, 'Fall', '03', 3);
+
+INSERT INTO Review (professor_id, subject_code, course_number, year, semester, quality_rating, difficulty_rating, review_text, review_date) VALUES
+(1, 'CS', '157A', 2025, 'Fall', 3.5, 3.4, 'Disorganized at first.', '2025-12-02'),
+(1, 'CS', '157A', 2025, 'Fall', 3.7, 3.3, 'Improving, but slides were rough.', '2025-12-06'),
+(1, 'CS', '157A', 2026, 'Fall', 4.3, 3.0, 'Much clearer than before.', '2026-12-04'),
+(2, 'CS', '157A', 2025, 'Fall', 4.5, 3.0, 'Engaging and fair.', '2025-12-03'),
+(2, 'CS', '157A', 2025, 'Fall', 4.4, 3.1, 'Great examples.', '2025-12-07'),
+(2, 'CS', '157A', 2026, 'Fall', 3.6, 3.8, 'Quality dropped, harder exams.', '2026-12-02'),
+(2, 'CS', '157A', 2026, 'Fall', 3.8, 3.7, 'Fast pace.', '2026-12-06'),
+(3, 'CS', '157A', 2025, 'Fall', 4.0, 3.2, 'Consistent and clear.', '2025-12-04'),
+(3, 'CS', '157A', 2026, 'Fall', 4.0, 3.2, 'Same as last year.', '2026-12-03'),
+(3, 'CS', '157A', 2026, 'Fall', 3.9, 3.3, 'Solid course.', '2026-12-07');
+
+-- roadmap_terms_seed.sql
+-- Extra future terms so the roadmap generator has room to plan.
+-- Run: mysql -u root -p CourseLaneDB < roadmap_terms_seed.sql
+INSERT INTO Term (year, semester, start_date, end_date) VALUES
+(2027, 'Fall',   '2027-08-16', '2027-12-10'),
+(2028, 'Spring', '2028-01-18', '2028-05-12'),
+(2028, 'Fall',   '2028-08-21', '2028-12-15');
+
