@@ -1,15 +1,12 @@
 <%@ page import="java.util.*, java.net.URLEncoder, java.nio.charset.StandardCharsets, courselane.Roadmap, courselane.CourseSearch, courselane.StudentProfile, courselane.ProfessorProfile" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8"%>
 <%!
   String esc(String s) { return ProfessorProfile.esc(s); }
-
   String enc(String s) { return URLEncoder.encode(s == null ? "" : s, StandardCharsets.UTF_8); }
-
   String[] split2(String raw) {
       String[] p = raw == null ? new String[0] : raw.split("\\|");
       if (p.length != 2) throw new IllegalArgumentException("Invalid selection.");
       return p;
   }
-
   String termOptions(List<Roadmap.TermRow> terms, String selYear, String selSem) {
       StringBuilder sb = new StringBuilder();
       for (Roadmap.TermRow t : terms) {
@@ -22,18 +19,14 @@
 %>
 <%
   request.setCharacterEncoding("UTF-8");
-
-  Integer sid = null;
-  try {
-      String raw = request.getParameter("student_id");
-      if (raw != null && !raw.isBlank()) sid = Integer.parseInt(raw.trim());
-  } catch (NumberFormatException e) { sid = null; }
+  Object sidObj = session.getAttribute("studentId");
+  if (sidObj == null) { response.sendRedirect("login.jsp"); return; }
+  int sid = ((Number) sidObj).intValue();
 
   String rname = request.getParameter("roadmap");
   rname = (rname == null || rname.trim().isEmpty()) ? null : rname.trim();
 
-  //handle edits, then redirect so a refresh does not resubmit
-  if ("POST".equalsIgnoreCase(request.getMethod()) && sid != null) {
+  if ("POST".equalsIgnoreCase(request.getMethod())) {
       String action = request.getParameter("action");
       String nextMsg = null, nextErr = null, nextRoadmap = rname;
       try {
@@ -57,8 +50,7 @@
               String[] c = split2(request.getParameter("course"));
               Roadmap.remove(sid, rname, c[0], c[1]);
               int n = Roadmap.validate(sid, rname).issues.size();
-              nextMsg = "Removed " + c[0] + " " + c[1] + "."
-                  + (n == 0 ? "" : " " + n + " warning(s) below.");
+              nextMsg = "Removed " + c[0] + " " + c[1] + "." + (n == 0 ? "" : " " + n + " warning(s) below.");
           } else if ("generate".equals(action)) {
               String[] t = split2(request.getParameter("start"));
               int cap = Integer.parseInt(request.getParameter("credits").trim());
@@ -76,18 +68,15 @@
       } catch (Exception e) {
           nextErr = "Save failed: " + e.getMessage();
       }
-      response.sendRedirect("roadmap.jsp?student_id=" + sid
-          + (nextRoadmap != null ? "&roadmap=" + enc(nextRoadmap) : "")
+      response.sendRedirect("roadmap.jsp"
+          + (nextRoadmap != null ? "?roadmap=" + enc(nextRoadmap) : "?")
           + (nextMsg != null ? "&msg=" + enc(nextMsg) : "")
           + (nextErr != null ? "&err=" + enc(nextErr) : ""));
       return;
   }
 
-  //load data
   String message = request.getParameter("msg");
   String error = request.getParameter("err");
-
-  List<StudentProfile.Student> students = new ArrayList<>();
   List<String> names = new ArrayList<>();
   List<Roadmap.TermRow> terms = new ArrayList<>();
   List<CourseSearch.Course> allCourses = new ArrayList<>();
@@ -96,21 +85,15 @@
   StudentProfile.Student current = null;
   Roadmap.TermRow defStart = null;
   try {
-      students = StudentProfile.listAll();
       terms = Roadmap.terms();
       defStart = Roadmap.defaultStart(terms);
       allCourses = CourseSearch.search(null);
-      if (sid != null) {
-          current = StudentProfile.findById(sid);
-          if (current == null) { error = "Student #" + sid + " not found."; sid = null; }
-      }
-      if (sid != null) {
-          names = Roadmap.listNames(sid);
-          if (rname != null && !names.contains(rname)) rname = null;
-          if (rname != null) {
-              items = Roadmap.items(sid, rname);
-              report = Roadmap.validate(sid, rname);
-          }
+      current = StudentProfile.findById(sid);
+      names = Roadmap.listNames(sid);
+      if (rname != null && !names.contains(rname)) rname = null;
+      if (rname != null) {
+          items = Roadmap.items(sid, rname);
+          report = Roadmap.validate(sid, rname);
       }
   } catch (Exception e) { error = "Error: " + e.getMessage(); }
 
@@ -127,39 +110,32 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-
-<nav class="topnav">
-  <a class="brand" href="home.jsp">CourseLane</a>
-  <div class="nav-links">
-    <a href="home.jsp">Dashboard</a>
-    <a href="courses.jsp">Course Search</a>
-    <a href="roadmap.jsp">Roadmap</a>
-    <a href="professors.jsp">Professors</a>
-    <a href="compare.jsp">Compare</a>
-    <a href="profile.jsp">Profile</a>
-    <a href="profile.jsp">Login</a>
-  </div>
-</nav>
+<%@ include file="nav.jspf" %>
 
 <div class="section">
-  <h2>Academic Roadmap (FR3, FR5, FR6)</h2>
-  <p class="muted">Plan courses term by term. Every change re-checks prerequisites across the whole
-  roadmap, so moving or removing a course flags anything that depended on it.</p>
+  <h2>Academic Roadmap</h2>
+  <p class="muted">Plan courses term by term. Every change re-checks prerequisites, published offerings, graduation timing, and credit limits.</p>
 
   <% if (message != null) { %><div class="alert ok"><%= esc(message) %></div><% } %>
   <% if (error != null) { %><div class="error"><%= esc(error) %></div><% } %>
 
+  <% if (current != null) { %>
+  <p class="muted">
+    <%= esc(current.displayName()) %> &middot;
+    Graduation: <%= (current.gradYear == null ? "not set" : esc(current.gradSemester + " " + current.gradYear)) %>
+    &middot; Preferred credits/term: <%= (current.preferredCredits == null ? "not set" : current.preferredCredits) %>
+  </p>
+
+  <form method="post" action="roadmap.jsp" class="form-row">
+    <input type="hidden" name="action" value="create">
+    <label>New roadmap name <input name="roadmap" maxlength="50" placeholder="e.g. Main Plan" required></label>
+    <button class="btn btn-primary" type="submit">Create roadmap</button>
+  </form>
+
+  <% if (names.isEmpty()) { %>
+    <p class="muted">You have no roadmaps yet. Create one above.</p>
+  <% } else { %>
   <form method="get" action="roadmap.jsp" class="form-row">
-    <label>Student
-      <select name="student_id" onchange="if (this.form.roadmap) this.form.roadmap.selectedIndex = 0; this.form.submit();">
-        <option value="">-- select --</option>
-        <% for (StudentProfile.Student s : students) { %>
-          <option value="<%= s.id %>"<%= (sid != null && sid == s.id) ? " selected" : "" %>>
-            <%= esc(s.firstName + " " + s.lastName) %></option>
-        <% } %>
-      </select>
-    </label>
-    <% if (sid != null) { %>
     <label>Roadmap
       <select name="roadmap">
         <option value="">-- choose --</option>
@@ -169,31 +145,11 @@
       </select>
     </label>
     <button class="btn btn-secondary" type="submit">Open</button>
-    <% } %>
   </form>
 
-<% if (sid == null) { %>
-  <p class="muted">Pick a student to view or build a roadmap.</p>
-<% } else { %>
-
-  <p class="muted">
-    Graduation: <%= (current.gradYear == null ? "not set" : esc(current.gradSemester + " " + current.gradYear)) %>
-    &middot; Preferred credits/term: <%= (current.preferredCredits == null ? "not set" : current.preferredCredits) %>
-  </p>
-
-  <form method="post" action="roadmap.jsp" class="form-row">
-    <input type="hidden" name="action" value="create">
-    <input type="hidden" name="student_id" value="<%= sid %>">
-    <label>New roadmap name <input name="roadmap" maxlength="50" placeholder="e.g. Main Plan" required></label>
-    <button class="btn btn-primary" type="submit">Create roadmap</button>
-  </form>
-
-  <% if (names.isEmpty()) { %>
-    <p class="muted">This student has no roadmaps yet. Create one above.</p>
-  <% } else if (rname == null) { %>
+  <% if (rname == null) { %>
     <p class="muted">Choose a roadmap to view it.</p>
   <% } else { %>
-
   <h3 class="sub"><%= esc(rname) %></h3>
 
   <div class="stats">
@@ -242,7 +198,6 @@
           </div>
           <form method="post" action="roadmap.jsp" class="inline-form">
             <input type="hidden" name="action" value="move">
-            <input type="hidden" name="student_id" value="<%= sid %>">
             <input type="hidden" name="roadmap" value="<%= esc(rname) %>">
             <input type="hidden" name="course" value="<%= esc(it.subject + "|" + it.number) %>">
             <select name="term"><%= termOptions(terms, String.valueOf(it.year), it.semester) %></select>
@@ -250,7 +205,6 @@
           </form>
           <form method="post" action="roadmap.jsp" class="inline-form">
             <input type="hidden" name="action" value="remove">
-            <input type="hidden" name="student_id" value="<%= sid %>">
             <input type="hidden" name="roadmap" value="<%= esc(rname) %>">
             <input type="hidden" name="course" value="<%= esc(it.subject + "|" + it.number) %>">
             <button class="btn btn-danger btn-sm" type="submit">Remove</button>
@@ -262,7 +216,6 @@
   <h3 class="sub">Add a course</h3>
   <form method="post" action="roadmap.jsp" class="form-row">
     <input type="hidden" name="action" value="add">
-    <input type="hidden" name="student_id" value="<%= sid %>">
     <input type="hidden" name="roadmap" value="<%= esc(rname) %>">
     <label>Course
       <select name="course">
@@ -279,13 +232,11 @@
   <p class="muted">Adding a course that is already in this roadmap moves it to the chosen term.</p>
 
   <h3 class="sub">Generate a plan</h3>
-  <p class="muted">Fills the remaining Required courses (plus any prerequisites they need) into terms from the
-  start term up to graduation, respecting prerequisites, published offerings and the credit limit.
-  Electives are added manually. This replaces the courses currently in this roadmap.</p>
+  <p class="muted">Fills missing degree-program courses plus elective units into terms from the start term up to graduation,
+  respecting prerequisites, published offerings, and the credit limit. This replaces the courses currently in this roadmap.</p>
   <form method="post" action="roadmap.jsp" class="form-row"
         onsubmit="return <%= items.isEmpty() ? "true" : "confirm('Replace the current plan in this roadmap?')" %>;">
     <input type="hidden" name="action" value="generate">
-    <input type="hidden" name="student_id" value="<%= sid %>">
     <input type="hidden" name="roadmap" value="<%= esc(rname) %>">
     <label>Credits per term
       <input type="number" name="credits" min="1" max="25"
@@ -300,13 +251,12 @@
   <h3 class="sub">Delete roadmap</h3>
   <form method="post" action="roadmap.jsp" onsubmit="return confirm('Delete this roadmap and all its planned courses?');">
     <input type="hidden" name="action" value="delete">
-    <input type="hidden" name="student_id" value="<%= sid %>">
     <input type="hidden" name="roadmap" value="<%= esc(rname) %>">
     <button class="btn btn-danger" type="submit">Delete "<%= esc(rname) %>"</button>
   </form>
-
   <% } %>
-<% } %>
+  <% } %>
+  <% } %>
 </div>
 
 </body>

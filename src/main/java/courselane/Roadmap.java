@@ -555,11 +555,28 @@ public class Roadmap {
                 }
             }
 
-            //candidates: remaining Required courses, then pull in missing prerequisites
+            //candidates: missing degree-program courses first. Elective courses are included
+            //when the program still has unfilled elective units. Fallback for students without
+            //a selected program is the original flat Required-category behavior.
             Set<String> cand = new LinkedHashSet<>();
-            for (Map.Entry<String, CourseSearch.Course> e : courses.entrySet()) {
-                if ("Required".equalsIgnoreCase(e.getValue().category) && !taken.contains(e.getKey())) {
-                    cand.add(e.getKey());
+            boolean usedDegreeProgram = false;
+            if (st != null && st.degreeProgramId != null) {
+                Set<String> missing = DegreeAudit.incompleteRequiredCourses(studentId);
+                cand.addAll(missing);
+                if (DegreeAudit.needsElectiveUnits(studentId)) {
+                    for (Map.Entry<String, CourseSearch.Course> e : courses.entrySet()) {
+                        if ("Elective".equalsIgnoreCase(e.getValue().category) && !taken.contains(e.getKey())) {
+                            cand.add(e.getKey());
+                        }
+                    }
+                }
+                usedDegreeProgram = true;
+            }
+            if (!usedDegreeProgram) {
+                for (Map.Entry<String, CourseSearch.Course> e : courses.entrySet()) {
+                    if ("Required".equalsIgnoreCase(e.getValue().category) && !taken.contains(e.getKey())) {
+                        cand.add(e.getKey());
+                    }
                 }
             }
             List<String> work = new ArrayList<>(cand);
