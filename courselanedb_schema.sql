@@ -1,6 +1,8 @@
 -- CourseLaneDB unified schema and demo seed data.
 -- Run against a local MySQL 8+ server. Drops and recreates CourseLaneDB.
 
+DROP DATABASE IF EXISTS CourseLaneDB;
+CREATE DATABASE CourseLaneDB;
 USE CourseLaneDB;
 
 CREATE TABLE Term (
