@@ -1,81 +1,67 @@
-# CourseLane — Teammate Setup
+# CourseLane Setup
 
-One-time setup to run the app locally (Eclipse + Tomcat + MySQL).
+## Requirements
 
-## 1. Install
+- JDK 21
+- Maven 3.8+
+- Apache Tomcat 10.1
+- MySQL Community Server 8+
+- Eclipse IDE for Enterprise Java and Web Developers (optional)
 
-- JDK 21, Apache Tomcat 10.1, MySQL Community Server 8.x
-- Eclipse IDE for Enterprise Java and Web Developers
-- MySQL Connector/J (`mysql-connector-j.jar`) — put it in Tomcat's `lib/` folder
+## Database
 
-## 2. Create the database
-
-Fresh setup:
-
-```
+```bash
 mysql -u root -p < courselanedb_schema.sql
 ```
 
-This creates `CourseLaneDB` with all 10 tables and 10 sample rows each.
+The script drops and recreates `CourseLaneDB` and includes all required demo data. Do not run any additional seed scripts.
 
-If you already imported `courselanedb_schema.sql` **before** the `Student.major`
-column existed, run the additive migration (safe, keeps your data):
+Demo accounts:
 
-```
-mysql -u root -p CourseLaneDB < student_major_migration.sql
-```
+- Student: `maria.lopez@sjsu.edu` / `password123`
+- Admin: `admin@courselane.edu` / `admin123`
 
-## 3. Database credentials (one place)
+## Run with Maven and Tomcat
 
-The app connects to `localhost:3306 / CourseLaneDB` as `root / password`.
-All Java code and JSPs go through `src/main/java/courselane/Db.java` — change
-the `DEFAULT_*` values there if your MySQL password is different.
-
-No code change needed if you prefer env vars (they win over the defaults):
-
-```
-COURSELANE_DB_URL=jdbc:mysql://localhost:3306/CourseLaneDB?autoReconnect=true&useSSL=false
-COURSELANE_DB_USER=root
-COURSELANE_DB_PASSWORD=password
+```bash
+mvn package
+cp target/courselane-1.0.war /path/to/tomcat/webapps/
+/path/to/tomcat/bin/startup.sh
 ```
 
-Set them in the environment that launches Tomcat/Eclipse before starting it.
+Open `http://localhost:8080/courselane-1.0/`.
 
-## 4. Run in Eclipse
+## Run from Eclipse
 
-The Eclipse project files (`.project`, `.classpath`, `.settings/`) are not
-in git, so each teammate creates the project shell once, then drops the repo
-files into it:
+1. Import the repository as an existing Maven project.
+2. Set the project runtime to Tomcat v10.1.
+3. Run the project on the Tomcat server.
 
-1. File > New > Dynamic Web Project, name it `CourseLane`, target runtime
-   Tomcat v10.1, default config.
-2. Copy the repo's `src/main/webapp/*` into the project's `WebContent/`
-   folder and `src/main/java/*` into `Java Resources/src`.
-3. Build path: add the MySQL Connector/J jar
-   (Build Path > Configure Build Path > Libraries > Add External JARs).
-4. Right-click a `.jsp` in `WebContent` > Run As > Run on Server (Tomcat v10.1).
+If Maven is unavailable, copy `src/main/java` and `src/main/webapp` into a Dynamic Web Project and add `jbcrypt-0.4.jar` plus `mysql-connector-j-8.4.0.jar` to the build path and Tomcat `lib/` directory.
 
-## 5. Pages to try
+## Database configuration
 
-- `home.jsp` — dashboard, featured courses (from `Course`)
-- `courses.jsp` — FR2 course search; pick a student to see prereq completion
-- `course.jsp` — FR2 course detail: units, description, degree requirement,
-  prerequisites + eligibility for the selected student
-- `profile.jsp` — FR1: create an account or open a student to view/update the
-  academic profile (grad term, preferred credits, completed/enrolled from Takes)
-- `professors.jsp`, `compare.jsp` — professor info and side-by-side comparison
+Defaults are localhost MySQL, database `CourseLaneDB`, user `root`, password `password`. Override them before starting Tomcat when needed:
 
-Seed logins for testing (pick from the student dropdown, no password needed
-for the demo): `maria.lopez@sjsu.edu`, `james.chen@sjsu.edu`, …
+```bash
+export COURSELANE_DB_URL='jdbc:mysql://localhost:3306/CourseLaneDB?autoReconnect=true&useSSL=false'
+export COURSELANE_DB_USER=root
+export COURSELANE_DB_PASSWORD=password
+```
 
-Example checks: student 1 (Maria, completed CS 146) is eligible for CS 157A
-but not CS 157B; `courses.jsp?q=Database` returns 2 rows.
+## Verification checklist
 
-## 6. Troubleshooting
+- Public pages render: `home.jsp`, `courses.jsp`, `course.jsp?subject=CS&number=157A`, `professors.jsp`, `professor.jsp?id=1`, `compare.jsp`
+- Guest access to `profile.jsp`, `degree_audit.jsp`, `roadmap.jsp`, and `admin_dashboard.jsp` redirects to login
+- Maria can log in, edit enrollment records, view her degree audit, and validate a roadmap
+- Student accounts cannot open the admin dashboard
+- Admin can log in and manage courses, professors, terms, sections, prerequisites, and review visibility
+- Review submission only accepts professor/course/term/section combinations present in `Section`
 
-- `Communications link failure` — MySQL isn't running; start the server.
-- `Access denied for user 'root'` — wrong password: fix `Db.java` or set
-  `COURSELANE_DB_PASSWORD`.
-- `Unknown database 'CourseLaneDB'` — step 2 wasn't run.
-- `Unknown column 'major'` — run `student_major_migration.sql` (step 2).
-- JSP driver errors — Connector/J jar missing from Tomcat `lib/`.
+## Troubleshooting
+
+- `Communications link failure`: MySQL is not running or `COURSELANE_DB_URL` is wrong
+- `Access denied`: fix `COURSELANE_DB_USER` / `COURSELANE_DB_PASSWORD`
+- `Unknown database 'CourseLaneDB'`: rerun `courselanedb_schema.sql`
+- Review foreign-key errors: the selected professor did not teach that exact course section
+- Missing driver/BCrypt classes: rebuild with `mvn package` or add the jars manually

@@ -6,15 +6,13 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
-/**
- * Functional requirements 7 and 8: professor directory/search, professor details,
- * rating history by course and semester, and rating trends by semester and year.
- */
+/** Professor directory, details, rating history, trends, workload, and review themes. */
 public class ProfessorProfile {
 
-    // Spring < Summer < Fall
     private static final String TERM_ORDER = "FIELD(r.semester, 'Spring', 'Summer', 'Fall')";
 
     public static class Summary {
@@ -23,6 +21,7 @@ public class ProfessorProfile {
         public int reviewCount;
         public Double avgQuality;
         public Double avgDifficulty;
+        public Double avgWorkload;
     }
 
     public static class CourseStat {
@@ -30,16 +29,17 @@ public class ProfessorProfile {
         public String title;
         public int reviewCount;
         public Double avgQuality;
+        public Double avgWorkload;
     }
 
-    // Aggregated ratings: per course+semester, per semester, or per year
     public static class TermStat {
-        public String course;      // only set for the by-course history
-        public String label;       // "Fall 2025" or "2025"
+        public String course;
+        public String label;
         public int reviewCount;
-        public int ratedCount;     // reviews that actually have a quality rating
+        public int ratedCount;
         public Double avgQuality;
         public Double avgDifficulty;
+        public Double avgWorkload;
     }
 
     public static class ReviewItem {
@@ -47,6 +47,7 @@ public class ProfessorProfile {
         public String term;
         public Double quality;
         public Double difficulty;
+        public Double workload;
         public String text;
         public Date date;
     }
@@ -54,18 +55,14 @@ public class ProfessorProfile {
     public static class Profile {
         public Summary summary;
         public List<CourseStat> courses = new ArrayList<>();
-        public List<TermStat> history = new ArrayList<>();  // by course and semester, newest first
-        public List<TermStat> byTerm = new ArrayList<>();   // oldest first
-        public List<TermStat> byYear = new ArrayList<>();   // oldest first
+        public List<TermStat> history = new ArrayList<>();
+        public List<TermStat> byTerm = new ArrayList<>();
+        public List<TermStat> byYear = new ArrayList<>();
         public List<ReviewItem> reviews = new ArrayList<>();
-        public Double trend;                                // latest semester minus earlier average
+        public Map<String, Integer> themes = new LinkedHashMap<>();
+        public Double trend;
         public String trendLabel = "Not enough data";
         public String latestTermLabel;
-    }
-
-    // ---------- helpers ----------
-    private static Connection connect() throws SQLException {
-        return Db.get();
     }
 
     private static Double dbl(ResultSet rs, int col) throws SQLException {
@@ -87,9 +84,8 @@ public class ProfessorProfile {
         return d == null ? "n/a" : String.format("%.1f", d);
     }
 
-    // directory + search
     public static List<Summary> search(String text) throws SQLException {
-        try (Connection con = connect()) {
+        try (Connection con = Db.get()) {
             return summaries(con, null, text);
         }
     }
@@ -98,8 +94,8 @@ public class ProfessorProfile {
         boolean hasText = id == null && text != null && !text.trim().isEmpty();
         String sql =
             "SELECT p.professor_id, p.first_name, p.last_name, COUNT(r.review_id), "
-          + "       AVG(r.quality_rating), AVG(r.difficulty_rating) "
-          + "FROM Professor p LEFT JOIN Review r ON r.professor_id = p.professor_id "
+          + "       AVG(r.quality_rating), AVG(r.difficulty_rating), AVG(r.workload_hours) "
+          + "FROM Professor p LEFT JOIN Review r ON r.professor_id = p.professor_id AND r.is_visible = 1 "
           + (id != null ? "WHERE p.professor_id = ? "
              : hasText ? "WHERE CONCAT(p.first_name, ' ', p.last_name) LIKE ? " : "")
           + "GROUP BY p.professor_id, p.first_name, p.last_name "
@@ -117,6 +113,7 @@ public class ProfessorProfile {
                     s.reviewCount = rs.getInt(4);
                     s.avgQuality = dbl(rs, 5);
                     s.avgDifficulty = dbl(rs, 6);
+                    s.avgWorkload = dbl(rs, 7);
                     list.add(s);
                 }
             }
@@ -124,22 +121,19 @@ public class ProfessorProfile {
         return list;
     }
 
-    // professor detail page
-    // Returns null when no professor has this id. */
     public static Profile load(int professorId) throws SQLException {
-        try (Connection con = connect()) {
+        try (Connection con = Db.get()) {
             List<Summary> found = summaries(con, professorId, null);
             if (found.isEmpty()) return null;
 
             Profile p = new Profile();
             p.summary = found.get(0);
 
-            // courses this professor has been reviewed for
             try (PreparedStatement ps = con.prepareStatement(
-                    "SELECT c.subject_code, c.course_number, c.title, COUNT(*), AVG(r.quality_rating) "
+                    "SELECT c.subject_code, c.course_number, c.title, COUNT(*), AVG(r.quality_rating), AVG(r.workload_hours) "
                   + "FROM Review r JOIN Course c "
                   + "  ON c.subject_code = r.subject_code AND c.course_number = r.course_number "
-                  + "WHERE r.professor_id = ? "
+                  + "WHERE r.professor_id = ? AND r.is_visible = 1 "
                   + "GROUP BY c.subject_code, c.course_number, c.title ORDER BY 1, 2")) {
                 ps.setInt(1, professorId);
                 try (ResultSet rs = ps.executeQuery()) {
@@ -149,16 +143,16 @@ public class ProfessorProfile {
                         c.title = rs.getString(3);
                         c.reviewCount = rs.getInt(4);
                         c.avgQuality = dbl(rs, 5);
+                        c.avgWorkload = dbl(rs, 6);
                         p.courses.add(c);
                     }
                 }
             }
 
-            // full rating history by course and semester, newest first
             try (PreparedStatement ps = con.prepareStatement(
                     "SELECT r.subject_code, r.course_number, r.year, r.semester, COUNT(*), "
-                  + "       COUNT(r.quality_rating), AVG(r.quality_rating), AVG(r.difficulty_rating) "
-                  + "FROM Review r WHERE r.professor_id = ? "
+                  + "       COUNT(r.quality_rating), AVG(r.quality_rating), AVG(r.difficulty_rating), AVG(r.workload_hours) "
+                  + "FROM Review r WHERE r.professor_id = ? AND r.is_visible = 1 "
                   + "GROUP BY r.subject_code, r.course_number, r.year, r.semester "
                   + "ORDER BY r.year DESC, " + TERM_ORDER + " DESC, r.subject_code, r.course_number")) {
                 ps.setInt(1, professorId);
@@ -171,16 +165,16 @@ public class ProfessorProfile {
                         t.ratedCount = rs.getInt(6);
                         t.avgQuality = dbl(rs, 7);
                         t.avgDifficulty = dbl(rs, 8);
+                        t.avgWorkload = dbl(rs, 9);
                         p.history.add(t);
                     }
                 }
             }
 
-            // trend by semester, oldest first
             try (PreparedStatement ps = con.prepareStatement(
                     "SELECT r.year, r.semester, COUNT(*), COUNT(r.quality_rating), "
-                  + "       AVG(r.quality_rating), AVG(r.difficulty_rating) "
-                  + "FROM Review r WHERE r.professor_id = ? "
+                  + "       AVG(r.quality_rating), AVG(r.difficulty_rating), AVG(r.workload_hours) "
+                  + "FROM Review r WHERE r.professor_id = ? AND r.is_visible = 1 "
                   + "GROUP BY r.year, r.semester ORDER BY r.year, " + TERM_ORDER)) {
                 ps.setInt(1, professorId);
                 try (ResultSet rs = ps.executeQuery()) {
@@ -191,16 +185,16 @@ public class ProfessorProfile {
                         t.ratedCount = rs.getInt(4);
                         t.avgQuality = dbl(rs, 5);
                         t.avgDifficulty = dbl(rs, 6);
+                        t.avgWorkload = dbl(rs, 7);
                         p.byTerm.add(t);
                     }
                 }
             }
 
-            // trend by year, oldest first
             try (PreparedStatement ps = con.prepareStatement(
                     "SELECT r.year, COUNT(*), COUNT(r.quality_rating), "
-                  + "       AVG(r.quality_rating), AVG(r.difficulty_rating) "
-                  + "FROM Review r WHERE r.professor_id = ? GROUP BY r.year ORDER BY r.year")) {
+                  + "       AVG(r.quality_rating), AVG(r.difficulty_rating), AVG(r.workload_hours) "
+                  + "FROM Review r WHERE r.professor_id = ? AND r.is_visible = 1 GROUP BY r.year ORDER BY r.year")) {
                 ps.setInt(1, professorId);
                 try (ResultSet rs = ps.executeQuery()) {
                     while (rs.next()) {
@@ -210,16 +204,16 @@ public class ProfessorProfile {
                         t.ratedCount = rs.getInt(3);
                         t.avgQuality = dbl(rs, 4);
                         t.avgDifficulty = dbl(rs, 5);
+                        t.avgWorkload = dbl(rs, 6);
                         p.byYear.add(t);
                     }
                 }
             }
 
-            // individual reviews, newest first
             try (PreparedStatement ps = con.prepareStatement(
                     "SELECT r.subject_code, r.course_number, r.year, r.semester, "
-                  + "       r.quality_rating, r.difficulty_rating, r.review_text, r.review_date "
-                  + "FROM Review r WHERE r.professor_id = ? "
+                  + "       r.quality_rating, r.difficulty_rating, r.workload_hours, r.review_text, r.review_date "
+                  + "FROM Review r WHERE r.professor_id = ? AND r.is_visible = 1 "
                   + "ORDER BY r.review_date DESC, r.review_id DESC")) {
                 ps.setInt(1, professorId);
                 try (ResultSet rs = ps.executeQuery()) {
@@ -229,13 +223,15 @@ public class ProfessorProfile {
                         r.term = rs.getString(4) + " " + rs.getInt(3);
                         r.quality = dbl(rs, 5);
                         r.difficulty = dbl(rs, 6);
-                        r.text = rs.getString(7);
-                        r.date = rs.getDate(8);
+                        r.workload = dbl(rs, 7);
+                        r.text = rs.getString(8);
+                        r.date = rs.getDate(9);
                         p.reviews.add(r);
                     }
                 }
             }
 
+            p.themes = ReviewThemes.summarize(p.reviews);
             computeTrend(p);
             return p;
         }
@@ -255,15 +251,12 @@ public class ProfessorProfile {
             earlierSum += terms.get(i).avgQuality * terms.get(i).ratedCount;
             earlierCount += terms.get(i).ratedCount;
         }
+        if (earlierCount == 0) return;
 
         p.trend = round2(latest.avgQuality - earlierSum / earlierCount);
         p.latestTermLabel = latest.label;
-        if (p.trend > 0.1) {
-            p.trendLabel = "Improving";
-        } else if (p.trend < -0.1) {
-            p.trendLabel = "Declining";
-        } else {
-            p.trendLabel = "Steady";
-        }
+        if (p.trend > 0.1) p.trendLabel = "Improving";
+        else if (p.trend < -0.1) p.trendLabel = "Declining";
+        else p.trendLabel = "Steady";
     }
 }

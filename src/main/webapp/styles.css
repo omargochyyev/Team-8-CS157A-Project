@@ -124,7 +124,7 @@ nav.topnav {
   transform: translateY(-2px);
 }
 
-.card .tag {
+.tag {
   display: inline-block;
   background: #eff6ff;
   color: #2563eb;
@@ -301,8 +301,9 @@ button.btn { cursor: pointer; font-family: inherit; }
 .term-card h3 { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
 .term-card h3 .muted { font-size: 14px; font-weight: 500; }
 .plan-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.plan-main { flex: 1 1 260px; }
-.plan-main .tag { margin-bottom: 0; margin-right: 6px; }
+.plan-main { flex: 1 1 260px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.plan-main .tag { margin-bottom: 0; }
+.plan-main .issue { flex-basis: 100%; }
 .inline-form { display: inline-flex; gap: 6px; align-items: center; margin: 0; }
 .inline-form select { min-width: 0; padding: 5px 8px; font-size: 13px; }
 .issue { color: #92400e; font-size: 13px; margin-top: 4px; }

@@ -1,4 +1,4 @@
-<%@ page import="java.util.*, courselane.CourseSearch, courselane.StudentProfile" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8"%>
+<%@ page import="java.util.*, courselane.CourseSearch" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8"%>
 <%! String esc(String s) { return s == null ? "" : s.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;").replace("\"","&quot;"); } %>
 <html>
 <head>
@@ -6,38 +6,22 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-
-<nav class="topnav">
-  <a class="brand" href="home.jsp">CourseLane</a>
-  <div class="nav-links">
-    <a href="home.jsp">Dashboard</a>
-    <a href="courses.jsp">Course Search</a>
-    <a href="roadmap.jsp">Roadmap</a>
-    <a href="professors.jsp">Professors</a>
-    <a href="compare.jsp">Compare</a>
-    <a href="profile.jsp">Profile</a>
-    <a href="profile.jsp">Login</a>
-  </div>
-</nav>
+<%@ include file="nav.jspf" %>
 
 <div class="section">
-  <h2>Course Search (FR2)</h2>
-  <p class="muted">Search by course number, name, department / subject. Pick a student to see
-  prerequisite completion against that student's Takes records.</p>
+  <h2>Course Search</h2>
+  <p class="muted">Search by course number, name, department, or subject. Logged-in students see prerequisite completion automatically.</p>
 
 <%
   String q = request.getParameter("q");
-  String sidRaw = request.getParameter("student_id");
   Integer sid = null;
-  try { if (sidRaw != null && !sidRaw.isBlank()) sid = Integer.parseInt(sidRaw.trim()); }
-  catch (NumberFormatException e) { sid = null; }
+  Object sessionStudent = session.getAttribute("studentId");
+  if (sessionStudent instanceof Number) sid = ((Number) sessionStudent).intValue();
 
   List<CourseSearch.Course> results = new ArrayList<>();
-  List<StudentProfile.Student> students = new ArrayList<>();
   Map<String, int[]> summary = new HashMap<>();
   String error = null;
   try {
-      students = StudentProfile.listAll();
       results = CourseSearch.search(q);
       if (sid != null && !results.isEmpty()) summary = CourseSearch.completionSummary(sid, results);
   } catch (Exception e) { error = "Error: " + e.getMessage(); }
@@ -45,15 +29,6 @@
 
   <form method="get" action="courses.jsp" class="form-row">
     <label>Search <input name="q" placeholder="e.g. 157A, Database, CS" value="<%= esc(q) %>"></label>
-    <label>Student (for prereq check)
-      <select name="student_id">
-        <option value="">-- none --</option>
-        <% for (StudentProfile.Student s : students) { %>
-          <option value="<%= s.id %>"<%= (sid != null && sid == s.id) ? " selected" : "" %>>
-            <%= esc(s.firstName + " " + s.lastName) %></option>
-        <% } %>
-      </select>
-    </label>
     <button class="btn btn-primary" type="submit">Search</button>
   </form>
 
@@ -64,8 +39,7 @@
   <div class="card-grid">
   <% for (CourseSearch.Course c : results) {
        int[] sm = summary.get(c.subject + "|" + c.number);
-       String link = "course.jsp?subject=" + c.subject + "&number=" + c.number
-           + (sid != null ? "&student_id=" + sid : "");
+       String link = "course.jsp?subject=" + c.subject + "&number=" + c.number;
   %>
     <div class="card">
       <span class="tag"><%= esc(c.subject + " " + c.number) %></span>
