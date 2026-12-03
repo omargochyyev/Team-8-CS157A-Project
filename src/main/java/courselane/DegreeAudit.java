@@ -278,4 +278,14 @@ public class DegreeAudit {
         }
         return false;
     }
+    
+    public static int remainingElectiveUnits(int studentId) throws SQLException {
+        Audit a = audit(studentId);
+        if (a == null) return 0;
+        int left = 0;
+        for (RequirementProgress r : a.requirements) {
+            if (r.courseKey == null) left += Math.max(0, r.requiredUnits - r.completedUnits);
+        }
+        return left;
+    }
 }

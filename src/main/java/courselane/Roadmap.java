@@ -563,6 +563,7 @@ public class Roadmap {
             if (st != null && st.degreeProgramId != null) {
                 Set<String> missing = DegreeAudit.incompleteRequiredCourses(studentId);
                 cand.addAll(missing);
+                cand.removeAll(taken);
                 if (DegreeAudit.needsElectiveUnits(studentId)) {
                     for (Map.Entry<String, CourseSearch.Course> e : courses.entrySet()) {
                         if ("Elective".equalsIgnoreCase(e.getValue().category) && !taken.contains(e.getKey())) {
@@ -610,8 +611,12 @@ public class Roadmap {
                 if (rs == null) continue;
                 for (Req r : rs) unlocks.merge(r.key(), 1, Integer::sum);
             }
+         // required courses first, then by how many courses they unlock
             List<String> order = new ArrayList<>(cand);
             order.sort((a, b) -> {
+                boolean ea = "Elective".equalsIgnoreCase(courses.get(a).category);
+                boolean eb = "Elective".equalsIgnoreCase(courses.get(b).category);
+                if (ea != eb) return ea ? 1 : -1;
                 int cmp = Integer.compare(unlocks.getOrDefault(b, 0), unlocks.getOrDefault(a, 0));
                 return cmp != 0 ? cmp : a.compareTo(b);
             });
@@ -622,17 +627,22 @@ public class Roadmap {
             Set<String> remaining = new LinkedHashSet<>(order);
             int termsUsed = 0;
 
+            int electiveLeft = usedDegreeProgram ? DegreeAudit.remainingElectiveUnits(studentId) : Integer.MAX_VALUE;
+
             for (TermRow t : terms) {
                 Set<String> off = offered.get(t.key());
                 List<String> picks = new ArrayList<>();
                 int units = 0;
                 for (String k : remaining) {
                     CourseSearch.Course c = courses.get(k);
+                    boolean isElective = "Elective".equalsIgnoreCase(c.category);
                     if (off == null || !off.contains(k)) continue;
                     if (!unmetPrereqs(reqs.get(k), t.key(), history, planned).isEmpty()) continue;
                     if (units + c.units > creditsPerTerm) continue;
+                    if (isElective && c.units > electiveLeft) continue;
                     picks.add(k);
                     units += c.units;
+                    if (isElective) electiveLeft -= c.units;
                 }
                 if (!picks.isEmpty()) termsUsed++;
                 for (String k : picks) {
@@ -642,6 +652,7 @@ public class Roadmap {
                 }
             }
 
+            remaining.removeIf(k -> "Elective".equalsIgnoreCase(courses.get(k).category));
             //save, replacing old plan
             con.setAutoCommit(false);
             try {
