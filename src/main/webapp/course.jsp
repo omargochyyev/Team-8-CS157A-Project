@@ -63,6 +63,24 @@
         <% } %>
       </table>
     <% } %>
+    
+    <h3 class="sub">Suggested professors</h3>
+	<div class="card-grid">
+    <%
+      List<String[]> suggested = new ArrayList<>();
+      try { suggested = CourseSearch.suggestedProfessors(course.subject, course.number, 3); } catch (Exception ignored) {}
+    %>
+    <% if (!suggested.isEmpty()) { %>
+    <h3 class="sub">Suggested professors</h3>
+    <div class="card-grid">
+	    <% for (String[] sp : suggested) { %>
+	      <a class="card-link" href="professor.jsp?id=<%= sp[0] %>"><div class="card">
+	        <h3><%= esc(sp[1]) %></h3><span class="rating">&#9733; <%= sp[3] %></span>
+	        <p><%= sp[2] %> review(s)</p></div></a>
+	    <% } %>
+	    </div>
+	    <% } %>
+	</div>
 
     <h3 class="sub">Prerequisites</h3>
     <% if (prereqs.isEmpty()) { %>

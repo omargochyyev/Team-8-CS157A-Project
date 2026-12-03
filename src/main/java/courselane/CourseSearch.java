@@ -210,4 +210,20 @@ public class CourseSearch {
         }
         return out;
     }
+    
+    public static List<String[]> suggestedProfessors(String subject, String number, int limit) throws SQLException {
+        String sql = "SELECT p.professor_id, CONCAT(p.first_name,' ',p.last_name), COUNT(r.quality_rating), ROUND(AVG(r.quality_rating),2), "
+          + "(SUM(r.quality_rating) + 3.5*2) / (COUNT(r.quality_rating) + 2) AS score "
+          + "FROM Review r JOIN Professor p ON p.professor_id = r.professor_id "
+          + "WHERE r.subject_code = ? AND r.course_number = ? AND r.is_visible = 1 "
+          + "GROUP BY p.professor_id, p.first_name, p.last_name ORDER BY score DESC LIMIT ?";
+        List<String[]> out = new ArrayList<>();
+        try (Connection con = Db.get(); PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setString(1, subject); ps.setString(2, number); ps.setInt(3, limit);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) out.add(new String[]{rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4)});
+            }
+        }
+        return out;
+    }
 }

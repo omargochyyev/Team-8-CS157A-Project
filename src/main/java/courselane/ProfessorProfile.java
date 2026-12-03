@@ -60,7 +60,10 @@ public class ProfessorProfile {
         public List<TermStat> byYear = new ArrayList<>();
         public List<ReviewItem> reviews = new ArrayList<>();
         public Map<String, Integer> themes = new LinkedHashMap<>();
+        public Map<String, Integer> timing = new LinkedHashMap<>();
+        public int[] sentiment = new int[3];
         public Double trend;
+        public Double slope;
         public String trendLabel = "Not enough data";
         public String latestTermLabel;
     }
@@ -256,10 +259,13 @@ public class ProfessorProfile {
                 }
             }
 
+            for (String b : new String[]{"Before term", "During term", "Within 2 weeks after", "Later"}) p.timing.put(b, 0);
             try (PreparedStatement ps = con.prepareStatement(
                     "SELECT r.subject_code, r.course_number, r.year, r.semester, "
-                  + "       r.quality_rating, r.difficulty_rating, r.workload_hours, r.review_text, r.review_date "
-                  + "FROM Review r WHERE r.professor_id = ? AND r.is_visible = 1 "
+                  + "       r.quality_rating, r.difficulty_rating, r.workload_hours, r.review_text, r.review_date, "
+                  + "       t.start_date, t.end_date "
+                  + "FROM Review r JOIN Term t ON t.year = r.year AND t.semester = r.semester "
+                  + "WHERE r.professor_id = ? AND r.is_visible = 1 "
                   + "ORDER BY r.review_date DESC, r.review_id DESC")) {
                 ps.setInt(1, professorId);
                 try (ResultSet rs = ps.executeQuery()) {
@@ -272,12 +278,23 @@ public class ProfessorProfile {
                         r.workload = dbl(rs, 7);
                         r.text = rs.getString(8);
                         r.date = rs.getDate(9);
+	                     Date start = rs.getDate(10), end = rs.getDate(11);
+	                     String bucket = "Unknown";
+	                     if (r.date != null && start != null && end != null) {
+	                         java.time.LocalDate d = r.date.toLocalDate();
+	                         if (d.isBefore(start.toLocalDate()))                      bucket = "Before term";
+	                         else if (!d.isAfter(end.toLocalDate()))                   bucket = "During term";
+	                         else if (!d.isAfter(end.toLocalDate().plusDays(14)))      bucket = "Within 2 weeks after";
+	                         else                                                      bucket = "Later";
+	                     }
+                     p.timing.merge(bucket, 1, Integer::sum);
                         p.reviews.add(r);
                     }
                 }
             }
 
             p.themes = ReviewThemes.summarize(p.reviews);
+            p.sentiment = ReviewThemes.sentiment(p.reviews);
             computeTrend(p);
             return p;
         }
@@ -289,6 +306,16 @@ public class ProfessorProfile {
             if (t.avgQuality != null) terms.add(t);
         }
         if (terms.size() < 2) return;
+        
+        if (terms.size() >= 3) {
+            int n = terms.size();
+            double sx = 0, sy = 0, sxy = 0, sxx = 0;
+            for (int i = 0; i < n; i++) {
+                double y = terms.get(i).avgQuality;
+                sx += i; sy += y; sxy += i * y; sxx += (double) i * i;
+            }
+            p.slope = round2((n * sxy - sx * sy) / (n * sxx - sx * sx));
+        }
 
         TermStat latest = terms.get(terms.size() - 1);
         double earlierSum = 0;

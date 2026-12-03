@@ -73,7 +73,7 @@
     <div class="stat"><div class="stat-num"><%= s.reviewCount %></div><div class="stat-label">Reviews</div></div>
     <div class="stat">
       <div class="stat-num"><span class="trend <%= trendClass %>"><%= ProfessorProfile.esc(p.trendLabel) %></span></div>
-      <div class="stat-label">Recent trend: <%= ProfessorProfile.esc(trendNote) %></div>
+      <div class="stat-label">Recent trend: <%= ProfessorProfile.esc(trendNote) %><% if (p.slope != null) { %> &middot; <%= (p.slope >= 0 ? "+" : "") + String.format("%.2f", p.slope) %> / semester<% } %></div>
     </div>
   </div>
 
@@ -87,6 +87,17 @@
       <span class="tag"><%= ProfessorProfile.esc(theme.getKey()) %>: <%= theme.getValue() %></span>
     <% } %>
   </div>
+  
+    <div class="form-row" style="align-items:center">
+	    <span class="tag">Positive: <%= p.sentiment[0] %></span>
+	    <span class="tag">Neutral: <%= p.sentiment[1] %></span>
+	    <span class="tag">Negative: <%= p.sentiment[2] %></span>
+	</div>
+	<div class="form-row" style="align-items:center">
+	    <% for (Map.Entry<String, Integer> b : p.timing.entrySet()) { %>
+	      <span class="tag"><%= ProfessorProfile.esc(b.getKey()) %>: <%= b.getValue() %></span>
+	    <% } %>
+    </div>
 
   <h3 class="sub">Courses</h3>
   <div class="card-grid">
