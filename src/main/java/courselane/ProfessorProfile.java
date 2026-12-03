@@ -89,7 +89,53 @@ public class ProfessorProfile {
             return summaries(con, null, text);
         }
     }
+    
+    public static List<Summary> search(String text, String course, Double minQuality, String sort)
+            throws SQLException {
+        StringBuilder sql = new StringBuilder(
+            "SELECT p.professor_id, p.first_name, p.last_name, COUNT(r.review_id), "
+          + "AVG(r.quality_rating), AVG(r.difficulty_rating), AVG(r.workload_hours) "
+          + "FROM Professor p LEFT JOIN Review r ON r.professor_id = p.professor_id AND r.is_visible = 1 WHERE 1=1 ");
+        List<Object> args = new ArrayList<>();
+        if (text != null && !text.isBlank()) {
+            sql.append("AND CONCAT(p.first_name, ' ', p.last_name) LIKE ? ");
+            args.add("%" + text.trim() + "%");
+        }
+        if (course != null && course.contains("|")) {
+            String[] c = course.split("\\|");
+            sql.append("AND EXISTS (SELECT 1 FROM Section s WHERE s.professor_id = p.professor_id "
+                     + "AND s.subject_code = ? AND s.course_number = ?) ");
+            args.add(c[0]); args.add(c[1]);
+        }
+        sql.append("GROUP BY p.professor_id, p.first_name, p.last_name ");
+        if (minQuality != null) { sql.append("HAVING AVG(r.quality_rating) >= ? "); args.add(minQuality); }
+        String order = switch (sort == null ? "" : sort) {          // whitelist: never concatenate user input
+            case "quality" -> "AVG(r.quality_rating) DESC";
+            case "easiest" -> "AVG(r.difficulty_rating) IS NULL, AVG(r.difficulty_rating) ASC";
+            case "reviews" -> "COUNT(r.review_id) DESC";
+            default -> "p.last_name, p.first_name";
+        };
+        sql.append("ORDER BY ").append(order);
 
+        List<Summary> list = new ArrayList<>();
+        try (Connection con = Db.get(); PreparedStatement ps = con.prepareStatement(sql.toString())) {
+            for (int i = 0; i < args.size(); i++) ps.setObject(i + 1, args.get(i));
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    Summary s = new Summary();
+                    s.id = rs.getInt(1);
+                    s.name = rs.getString(2) + " " + rs.getString(3);
+                    s.reviewCount = rs.getInt(4);
+                    s.avgQuality = dbl(rs, 5);
+                    s.avgDifficulty = dbl(rs, 6);
+                    s.avgWorkload = dbl(rs, 7);
+                    list.add(s);
+                }
+            }
+        }
+        return list;
+    }
+    
     private static List<Summary> summaries(Connection con, Integer id, String text) throws SQLException {
         boolean hasText = id == null && text != null && !text.trim().isEmpty();
         String sql =
