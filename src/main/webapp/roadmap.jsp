@@ -42,15 +42,20 @@
           } else if ("add".equals(action) || "move".equals(action)) {
               String[] c = split2(request.getParameter("course"));
               String[] t = split2(request.getParameter("term"));
+              Roadmap.Report before = Roadmap.validate(sid, rname);
               Roadmap.place(sid, rname, c[0], c[1], Integer.parseInt(t[0]), t[1]);
-              int n = Roadmap.validate(sid, rname).issues.size();
+              Roadmap.Report after = Roadmap.validate(sid, rname);
+              List<String> broke = Roadmap.newIssues(before, after);
               nextMsg = ("add".equals(action) ? "Saved " : "Moved ") + c[0] + " " + c[1] + " to " + t[1] + " " + t[0] + "."
-                  + (n == 0 ? " No prerequisite problems." : " " + n + " warning(s) below.");
+                  + (broke.isEmpty() ? " No new problems." : " This change caused: " + String.join(" | ", broke));
           } else if ("remove".equals(action)) {
               String[] c = split2(request.getParameter("course"));
+              Roadmap.Report before = Roadmap.validate(sid, rname);
               Roadmap.remove(sid, rname, c[0], c[1]);
-              int n = Roadmap.validate(sid, rname).issues.size();
-              nextMsg = "Removed " + c[0] + " " + c[1] + "." + (n == 0 ? "" : " " + n + " warning(s) below.");
+              Roadmap.Report after = Roadmap.validate(sid, rname);
+              List<String> broke = Roadmap.newIssues(before, after);
+              nextMsg = "Removed " + c[0] + " " + c[1] + "."
+                  + (broke.isEmpty() ? " No new problems." : " This change caused: " + String.join(" | ", broke));
           } else if ("generate".equals(action)) {
               String[] t = split2(request.getParameter("start"));
               int cap = Integer.parseInt(request.getParameter("credits").trim());

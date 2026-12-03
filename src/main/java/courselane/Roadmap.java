@@ -29,6 +29,7 @@ public class Roadmap {
         public int year;
         public String semester;
         public Date startDate;
+        public Date endDate;
 
         public int key() { return termKey(year, semester); }
         public String label() { return semester + " " + year; }
@@ -147,13 +148,14 @@ public class Roadmap {
     private static List<TermRow> loadTerms(Connection con) throws SQLException {
         List<TermRow> out = new ArrayList<>();
         try (PreparedStatement ps = con.prepareStatement(
-                 "SELECT year, semester, start_date FROM Term");
+                 "SELECT year, semester, start_date, end_date FROM Term");
              ResultSet rs = ps.executeQuery()) {
             while (rs.next()) {
                 TermRow t = new TermRow();
                 t.year = rs.getInt(1);
                 t.semester = rs.getString(2);
                 t.startDate = rs.getDate(3);
+                t.endDate = rs.getDate(4);
                 out.add(t);
             }
         }
@@ -351,6 +353,18 @@ public class Roadmap {
             return check(con, studentId, loadItems(con, studentId, name));
         }
     }
+    
+    public static List<String> newIssues(Report before, Report after) {
+        Set<String> seen = new HashSet<>();
+        for (Issue i : before.issues) seen.add(i.course + "|" + i.message);
+        List<String> out = new ArrayList<>();
+        for (Issue i : after.issues) {
+            if (!seen.contains(i.course + "|" + i.message)) {
+                out.add(i.course == null ? i.message : i.course + ": " + i.message);
+            }
+        }
+        return out;
+    }
 
     private static Report check(Connection con, int studentId, List<PlanItem> items) throws SQLException {
         Report rep = new Report();
@@ -359,6 +373,8 @@ public class Roadmap {
         Map<String, List<Req>> reqs = loadRequires(con);
         List<Taken> history = loadHistory(con, studentId);
         Map<Integer, Set<String>> offered = loadOfferings(con);
+        Map<Integer, TermRow> termsByKey = new HashMap<>();
+        for (TermRow t : loadTerms(con)) termsByKey.put(t.key(), t);
         StudentProfile.Student st = StudentProfile.findById(studentId);
         int gradKey = (st != null && st.gradYear != null && st.gradSemester != null)
             ? termKey(st.gradYear, st.gradSemester) : Integer.MAX_VALUE;
@@ -399,6 +415,10 @@ public class Roadmap {
             if (tk > gradKey) {
                 rep.add(it.key(), tk, "Scheduled after your anticipated graduation ("
                     + st.gradSemester + " " + st.gradYear + ").");
+            }
+            TermRow tr = termsByKey.get(tk);   
+            if (tr != null && tr.endDate != null && tr.endDate.toLocalDate().isBefore(LocalDate.now())) {
+                rep.add(it.key(), tk, it.termLabel() + " has already ended.");
             }
         }
 
